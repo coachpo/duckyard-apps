@@ -1,0 +1,8 @@
+services:
+  bark:
+    image: ghcr.io/finb/bark-server:v2.3.9@sha256:f5d3adcd0c6c2a633a48532a1cb49780fd821c1c717ce734f8fb1888d7a20431
+    restart: unless-stopped
+    ports:
+      - '${BIND_ADDRESS}:${HOST_PORT}:8080'
+    volumes:
+      - '${HOMELAB_STORAGE_DATA}:/data'
