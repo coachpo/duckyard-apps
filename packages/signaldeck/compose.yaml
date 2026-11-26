@@ -1,0 +1,507 @@
+# The role images and plugin identities follow curse/signaldeck.
+services:
+  db:
+    image: postgres:16.15-alpine@sha256:44c4ee9810eff91f7eab4d822642e01115b1a9eccce4bcbdde7604752d68eac6
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: signaldeck_bootstrap
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: '${POSTGRES_PASSWORD}'
+    volumes:
+      - '${HOMELAB_STORAGE_POSTGRES_DATA}:/var/lib/postgresql/data'
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "signaldeck_bootstrap", "-d", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  database-init:
+    image: postgres:16.15-alpine@sha256:44c4ee9810eff91f7eab4d822642e01115b1a9eccce4bcbdde7604752d68eac6
+    x-duckyard-init: true
+    entrypoint: ["sh", "/database-init.sh"]
+    environment:
+      POSTGRES_PASSWORD: '${POSTGRES_PASSWORD}'
+      CORE_DB_PASSWORD: '${CORE_DB_PASSWORD}'
+      FINANCE_DB_PASSWORD: '${FINANCE_DB_PASSWORD}'
+      NOTES_DB_PASSWORD: '${NOTES_DB_PASSWORD}'
+      TEMPORAL_DB_PASSWORD: '${TEMPORAL_DB_PASSWORD}'
+    configs:
+      - source: database-init
+        target: /database-init.sh
+    depends_on:
+      db:
+        condition: service_healthy
+
+  temporal-schema:
+    image: temporalio/admin-tools:1.31.2@sha256:dbc5fcd6ee8f0f4d808bf765af9a87dea9d8a283abfdcfbd2fc148496ba66107
+    x-duckyard-init: true
+    entrypoint: ["sh", "/temporal-schema.sh"]
+    environment:
+      SQL_PASSWORD: '${TEMPORAL_DB_PASSWORD}'
+    configs:
+      - source: temporal-schema
+        target: /temporal-schema.sh
+    depends_on:
+      database-init:
+        condition: service_completed_successfully
+
+  temporal:
+    image: temporalio/server:1.31.2@sha256:b5ecdb8282bededae2a10c36e8d862e27d0bc2d247fc73c5416025997ab4a1da
+    restart: unless-stopped
+    environment:
+      DB: postgres12
+      BIND_ON_IP: 0.0.0.0
+      TEMPORAL_ALLOW_NO_AUTH: "true"
+      DB_PORT: "5432"
+      POSTGRES_SEEDS: db
+      POSTGRES_USER: signaldeck_temporal
+      POSTGRES_PWD: '${TEMPORAL_DB_PASSWORD}'
+      DBNAME: signaldeck_temporal
+      VISIBILITY_DBNAME: signaldeck_temporal_visibility
+      DYNAMIC_CONFIG_FILE_PATH: /etc/temporal/dynamicconfig.yml
+    configs:
+      - source: temporal-dynamicconfig
+        target: /etc/temporal/dynamicconfig.yml
+    depends_on:
+      temporal-schema:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "7233"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  temporal-namespace:
+    image: temporalio/admin-tools:1.31.2@sha256:dbc5fcd6ee8f0f4d808bf765af9a87dea9d8a283abfdcfbd2fc148496ba66107
+    x-duckyard-init: true
+    entrypoint: ["sh", "/temporal-namespace.sh"]
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+    configs:
+      - source: temporal-namespace
+        target: /temporal-namespace.sh
+    depends_on:
+      temporal:
+        condition: service_healthy
+
+  finance-79501302:
+    image: ghcr.io/coachpo/signaldeck:sha-795013021e2d3218e81b1ac68743bdffc87a31ba@sha256:c456741dd34f0a99f1ab2b376f954813a90fd46b690ddefd5901a07ec931df53
+    restart: unless-stopped
+    entrypoint: ["python", "/run-database-role.py"]
+    command: ["finance"]
+    environment:
+      DATABASE_ROLE_PASSWORD: '${FINANCE_DB_PASSWORD}'
+      PLUGIN_ENDPOINT: http://finance-79501302:8000/mcp/
+      PLUGIN_PAGE_URL: /apps/{artifactDigest}/
+    configs:
+      - source: database-role
+        target: /run-database-role.py
+    depends_on:
+      database-init:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/release', timeout=3).close()"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  notes-6198bd5c:
+    image: ghcr.io/coachpo/signaldeck:sha-6198bd5c785b62f0e8a2f0cf6ad42673ab9bd343@sha256:e0b79875dbed2b126f9d8a8e7c22a20b953e7f5e71e6b528d42aa11d2db671a3
+    restart: unless-stopped
+    entrypoint: ["python", "/run-database-role.py"]
+    command: ["notes"]
+    environment:
+      DATABASE_ROLE_PASSWORD: '${NOTES_DB_PASSWORD}'
+      PLUGIN_ENDPOINT: http://notes-6198bd5c:8000/mcp/
+      PLUGIN_PAGE_URL: /apps/{artifactDigest}/
+    configs:
+      - source: database-role
+        target: /run-database-role.py
+    depends_on:
+      database-init:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/release', timeout=3).close()"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  digital-oracle-f8e0f9a1:
+    image: ghcr.io/coachpo/signaldeck:sha-f8e0f9a1c30e845cddbfdf6639f54432556287ac@sha256:9280d5dcc60079791430f329e9c032af01e9073edb3db72a827e1c68986325e9
+    restart: unless-stopped
+    command: ["digital-oracle"]
+    environment:
+      FRED_API_KEY: '${FRED_API_KEY}'
+      EDGAR_CONTACT_EMAIL: '${EDGAR_CONTACT_EMAIL}'
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/release', timeout=3).close()"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  plugin-mounts:
+    image: ghcr.io/coachpo/signaldeck:v0.3.0@sha256:e0b79875dbed2b126f9d8a8e7c22a20b953e7f5e71e6b528d42aa11d2db671a3
+    x-duckyard-init: true
+    command: ["python", "/plugin-init.py", "mounts"]
+    environment:
+      SIGNALDECK_PLUGINS: finance,notes,digital-oracle
+      SIGNALDECK_PLUGIN_MOUNTS_FILE: /etc/signaldeck/plugins/plugin-mounts.json
+    volumes:
+      - '${HOMELAB_STORAGE_PLUGIN_MOUNTS}:/etc/signaldeck/plugins'
+    configs:
+      - source: plugin-defaults
+        target: /opt/signaldeck/plugin-defaults.json
+      - source: plugin-init
+        target: /plugin-init.py
+    depends_on:
+      finance-79501302:
+        condition: service_healthy
+      notes-6198bd5c:
+        condition: service_healthy
+      digital-oracle-f8e0f9a1:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  app:
+    image: ghcr.io/coachpo/signaldeck:v0.3.0@sha256:e0b79875dbed2b126f9d8a8e7c22a20b953e7f5e71e6b528d42aa11d2db671a3
+    restart: unless-stopped
+    entrypoint: ["python", "/run-database-role.py"]
+    command: ["app"]
+    environment:
+      DATABASE_ROLE_PASSWORD: '${CORE_DB_PASSWORD}'
+      AGENT_PLATFORM_ENCRYPTION_KEY: '${AGENT_PLATFORM_ENCRYPTION_KEY}'
+      TEMPORAL_ADDRESS: temporal:7233
+      SIGNALDECK_PLUGIN_MOUNTS_FILE: /etc/signaldeck/plugins/plugin-mounts.json
+      SIGNALDECK_ARTIFACT_DIR: /data/artifacts
+      SIGNALDECK_CORE_ARTIFACT_DIR: /data/core
+      SIGNALDECK_CORE_ENV_DIR: /data/core-environments
+      UV_CACHE_DIR: /data/uv-cache
+      CORS_ALLOWED_ORIGINS: '${CORS_ALLOWED_ORIGINS}'
+      PORT: "8080"
+    ports:
+      - '${BIND_ADDRESS}:${HOST_PORT}:8080'
+    volumes:
+      - '${HOMELAB_STORAGE_ARTIFACTS}:/data/artifacts'
+      - '${HOMELAB_STORAGE_CORE_ARTIFACTS}:/data/core'
+      - '${HOMELAB_STORAGE_CORE_ENVIRONMENTS}:/data/core-environments'
+      - '${HOMELAB_STORAGE_UV_CACHE}:/data/uv-cache'
+      - '${HOMELAB_STORAGE_PLUGIN_MOUNTS}:/etc/signaldeck/plugins:ro'
+    configs:
+      - source: database-role
+        target: /run-database-role.py
+    depends_on:
+      plugin-mounts:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/ready', timeout=3).close()"]
+      interval: 5s
+      timeout: 5s
+      start_period: 20s
+      retries: 6
+
+  bootstrap:
+    image: ghcr.io/coachpo/signaldeck:v0.3.0@sha256:e0b79875dbed2b126f9d8a8e7c22a20b953e7f5e71e6b528d42aa11d2db671a3
+    x-duckyard-init: true
+    command: ["python", "/plugin-init.py", "bootstrap"]
+    environment:
+      SIGNALDECK_API_URL: http://app:8080/api
+      SIGNALDECK_PLUGINS: finance,notes,digital-oracle
+    configs:
+      - source: plugin-defaults
+        target: /opt/signaldeck/plugin-defaults.json
+      - source: plugin-init
+        target: /plugin-init.py
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  dispatcher:
+    image: ghcr.io/coachpo/signaldeck:v0.3.0@sha256:e0b79875dbed2b126f9d8a8e7c22a20b953e7f5e71e6b528d42aa11d2db671a3
+    restart: unless-stopped
+    entrypoint: ["python", "/run-database-role.py"]
+    command: ["dispatcher"]
+    environment:
+      DATABASE_ROLE_PASSWORD: '${CORE_DB_PASSWORD}'
+      AGENT_PLATFORM_ENCRYPTION_KEY: '${AGENT_PLATFORM_ENCRYPTION_KEY}'
+      TEMPORAL_ADDRESS: temporal:7233
+      SIGNALDECK_PLUGIN_MOUNTS_FILE: /etc/signaldeck/plugins/plugin-mounts.json
+      SIGNALDECK_ARTIFACT_DIR: /data/artifacts
+      SIGNALDECK_CORE_ARTIFACT_DIR: /data/core
+      SIGNALDECK_CORE_ENV_DIR: /data/core-environments
+      UV_CACHE_DIR: /data/uv-cache
+    volumes:
+      - '${HOMELAB_STORAGE_ARTIFACTS}:/data/artifacts'
+      - '${HOMELAB_STORAGE_CORE_ARTIFACTS}:/data/core'
+      - '${HOMELAB_STORAGE_CORE_ENVIRONMENTS}:/data/core-environments'
+      - '${HOMELAB_STORAGE_UV_CACHE}:/data/uv-cache'
+      - '${HOMELAB_STORAGE_PLUGIN_MOUNTS}:/etc/signaldeck/plugins:ro'
+    configs:
+      - source: database-role
+        target: /run-database-role.py
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      temporal-namespace:
+        condition: service_completed_successfully
+      app:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  worker:
+    image: ghcr.io/coachpo/signaldeck:v0.3.0@sha256:e0b79875dbed2b126f9d8a8e7c22a20b953e7f5e71e6b528d42aa11d2db671a3
+    restart: unless-stopped
+    entrypoint: ["python", "/run-database-role.py"]
+    command: ["worker"]
+    environment:
+      DATABASE_ROLE_PASSWORD: '${CORE_DB_PASSWORD}'
+      AGENT_PLATFORM_ENCRYPTION_KEY: '${AGENT_PLATFORM_ENCRYPTION_KEY}'
+      TEMPORAL_ADDRESS: temporal:7233
+      SIGNALDECK_PLUGIN_MOUNTS_FILE: /etc/signaldeck/plugins/plugin-mounts.json
+      SIGNALDECK_ARTIFACT_DIR: /data/artifacts
+      SIGNALDECK_CORE_ARTIFACT_DIR: /data/core
+      SIGNALDECK_CORE_ENV_DIR: /data/core-environments
+      UV_CACHE_DIR: /data/uv-cache
+    volumes:
+      - '${HOMELAB_STORAGE_ARTIFACTS}:/data/artifacts'
+      - '${HOMELAB_STORAGE_CORE_ARTIFACTS}:/data/core'
+      - '${HOMELAB_STORAGE_CORE_ENVIRONMENTS}:/data/core-environments'
+      - '${HOMELAB_STORAGE_UV_CACHE}:/data/uv-cache'
+      - '${HOMELAB_STORAGE_PLUGIN_MOUNTS}:/etc/signaldeck/plugins:ro'
+    configs:
+      - source: database-role
+        target: /run-database-role.py
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      temporal-namespace:
+        condition: service_completed_successfully
+      app:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+configs:
+  database-init:
+    content: |
+      #!/bin/sh
+      set -eu
+      export PGPASSWORD="$POSTGRES_PASSWORD"
+      psql -h db -U signaldeck_bootstrap -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+      \getenv core_password CORE_DB_PASSWORD
+      \getenv finance_password FINANCE_DB_PASSWORD
+      \getenv notes_password NOTES_DB_PASSWORD
+      \getenv temporal_password TEMPORAL_DB_PASSWORD
+
+      -- CREATE DATABASE cannot run in a transaction. Apply each missing role
+      -- and database independently so a retry can finish partial setup.
+      SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', name, password)
+      FROM (VALUES
+        ('signaldeck_core', :'core_password'),
+        ('signaldeck_finance', :'finance_password'),
+        ('signaldeck_notes', :'notes_password'),
+        ('signaldeck_temporal', :'temporal_password')
+      ) AS roles(name, password)
+      WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = roles.name)
+      \gexec
+
+      SELECT format('CREATE DATABASE %I OWNER %I', name, owner)
+      FROM (VALUES
+        ('signaldeck_core', 'signaldeck_core'),
+        ('signaldeck_finance', 'signaldeck_finance'),
+        ('signaldeck_notes', 'signaldeck_notes'),
+        ('signaldeck_temporal', 'signaldeck_temporal'),
+        ('signaldeck_temporal_visibility', 'signaldeck_temporal')
+      ) AS databases(name, owner)
+      WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = databases.name)
+      \gexec
+
+      REVOKE CONNECT ON DATABASE signaldeck_core, signaldeck_finance, signaldeck_notes,
+        signaldeck_temporal, signaldeck_temporal_visibility FROM PUBLIC;
+      GRANT CONNECT ON DATABASE signaldeck_core TO signaldeck_core;
+      GRANT CONNECT ON DATABASE signaldeck_finance TO signaldeck_finance;
+      GRANT CONNECT ON DATABASE signaldeck_notes TO signaldeck_notes;
+      GRANT CONNECT ON DATABASE signaldeck_temporal, signaldeck_temporal_visibility TO signaldeck_temporal;
+      \connect signaldeck_temporal_visibility
+      CREATE EXTENSION IF NOT EXISTS btree_gin;
+      SQL
+
+  database-role:
+    content: |
+      import os
+      import sys
+      from urllib.parse import quote
+
+      role = sys.argv[1]
+      database = "signaldeck_" + (role if role in ("finance", "notes") else "core")
+      password = quote(os.environ.pop("DATABASE_ROLE_PASSWORD"), safe="")
+      url = f"postgresql+psycopg://{database}:{password}@db:5432/{database}"
+      key = "PLUGIN_DATABASE_URL" if role in ("finance", "notes") else "DATABASE_URL"
+      os.environ[key] = url
+      os.execv("/entrypoint.sh", ["/entrypoint.sh", *sys.argv[1:]])
+
+  plugin-init:
+    content: |
+      import json
+      import os
+      from pathlib import Path
+      import subprocess
+      import sys
+      from urllib.request import urlopen
+
+      scripts = Path("/opt/signaldeck")
+      defaults = json.loads((scripts / "plugin-defaults.json").read_text())
+      enabled = set(os.environ["SIGNALDECK_PLUGINS"].split(","))
+      plugins = [entry for entry in defaults if entry["profile"] in enabled]
+
+      def fetch(url):
+          with urlopen(url, timeout=5) as response:
+              return json.load(response)
+
+      if sys.argv[1] == "mounts":
+          subprocess.run([sys.executable, scripts / "initialize_plugin_mounts.py"], check=True)
+          mounts = json.loads(Path(os.environ["SIGNALDECK_PLUGIN_MOUNTS_FILE"]).read_text())
+          present = {item["pluginId"] for item in mounts["mounts"]}
+          expected = {entry["pluginId"] for entry in plugins if entry.get("descriptorFactory")}
+          missing = expected - present
+      else:
+          subprocess.run([sys.executable, scripts / "bootstrap_plugins.py"], check=True)
+          api = os.environ["SIGNALDECK_API_URL"]
+          installed = {item["pluginId"] for item in fetch(api + "/plugins")["items"]}
+          resources = {item["resourceId"] for item in fetch(api + "/resources")["items"]}
+          missing = {entry["pluginId"] for entry in plugins} - installed
+          missing.update(
+              resource["resourceId"] for entry in plugins for resource in entry["resources"]
+              if resource["resourceId"] not in resources
+          )
+      if missing:
+          raise SystemExit("Missing SignalDeck initialization outputs: " + ", ".join(sorted(missing)))
+
+  temporal-schema:
+    content: |
+      #!/bin/sh
+      set -eu
+
+      # Use the schema bundled in the pinned admin-tools image; never overwrite history.
+      for kind in temporal visibility; do
+          database=signaldeck_temporal
+          version=1.19
+          if [ "$kind" = visibility ]; then
+              database=signaldeck_temporal_visibility
+              version=1.14
+          fi
+          temporal-sql-tool --plugin postgres12 --ep db -p 5432 \
+              -u signaldeck_temporal --db "$database" setup-schema -v 0.0
+          temporal-sql-tool --plugin postgres12 --ep db -p 5432 \
+              -u signaldeck_temporal --db "$database" update-schema \
+              -d "/etc/temporal/schema/postgresql/v12/$kind/versioned" -v "$version"
+      done
+
+  temporal-namespace:
+    content: |
+      #!/bin/sh
+      set -eu
+
+      describe() {
+          temporal operator namespace describe --namespace default --command-timeout 2s
+      }
+      create() {
+          temporal operator namespace create --namespace default --retention 7d --command-timeout 2s
+      }
+
+      # A successful create can precede visibility in the namespace cache.
+      # Retrying should adopt the existing namespace once describe can read it.
+      attempt=0
+      until describe >/dev/null 2>&1; do
+          attempt=$((attempt + 1))
+          if [ "$attempt" -ge 20 ]; then
+              echo "Could not resolve or create the Temporal default namespace" >&2
+              if ! describe; then
+                  create
+                  describe
+              fi
+              exit 0
+          fi
+          if create >/dev/null 2>&1; then
+              echo "Temporal default namespace registered"
+          fi
+          sleep 1
+      done
+
+  temporal-dynamicconfig:
+    content: |
+      # Keep the pinned server defaults; the server requires an existing config file.
+      {}
+
+  plugin-defaults:
+    content: |
+      [
+        {
+          "profile": "finance",
+          "pluginId": "signaldeck/finance",
+          "descriptorUrl": "http://finance-79501302:8000/release",
+          "resources": [
+            {
+              "resourceId": "finance-market-data",
+              "kind": "tool",
+              "config": {
+                "name": "Finance market data",
+                "pluginId": "signaldeck/finance",
+                "scope": {
+                  "allowedSymbols": [
+                    "MSFT",
+                    "AAPL"
+                  ]
+                },
+                "maxConcurrentCalls": 4,
+                "requestsPerSecond": 4.0
+              }
+            }
+          ],
+          "uiUpstream": "http://finance-79501302:8000",
+          "descriptorFactory": "finance_plugin.main:create_app"
+        },
+        {
+          "profile": "digital-oracle",
+          "pluginId": "signaldeck/digital-oracle",
+          "descriptorUrl": "http://digital-oracle-f8e0f9a1:8000/release",
+          "resources": []
+        },
+        {
+          "profile": "notes",
+          "pluginId": "example/notes",
+          "descriptorUrl": "http://notes-6198bd5c:8000/release",
+          "resources": [
+            {
+              "resourceId": "notes-workspace",
+              "kind": "tool",
+              "config": {
+                "name": "Research notes",
+                "pluginId": "example/notes",
+                "scope": {
+                  "collection": "research"
+                },
+                "maxConcurrentCalls": 4,
+                "requestsPerSecond": 10.0
+              }
+            }
+          ],
+          "uiUpstream": "http://notes-6198bd5c:8000",
+          "descriptorFactory": "notes_plugin.main:create_app"
+        }
+      ]

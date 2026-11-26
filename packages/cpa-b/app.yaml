@@ -1,0 +1,42 @@
+apiVersion: homelab.dev/v1
+kind: App
+metadata:
+  id: cpa-b
+  name: CPA B
+  version: 8.1.4
+  description: Multi-provider CLI and API proxy with persistent provider auth.
+  category: Developer tools
+spec:
+  runtime:
+    type: docker-compose
+    file: compose.yaml
+  config:
+    - key: CPA_B_PORT
+      label: Published API port
+      type: integer
+      default: 8318
+      required: true
+    - key: BIND_ADDRESS
+      label: Listen address
+      type: enum
+      default: 0.0.0.0
+      options: [127.0.0.1, 0.0.0.0]
+      required: true
+    - key: CPA_B_TZ
+      label: Container timezone
+      type: string
+      default: Europe/Helsinki
+      required: true
+    - key: CPA_CONFIG_YAML
+      label: CLIProxyAPI config.yaml
+      type: secret
+      required: true
+  storage:
+    - id: config
+      type: directory
+      mountPath: /CLIProxyAPI/config
+      backup: true
+    - id: auth
+      type: directory
+      mountPath: /root/.cli-proxy-api
+      backup: true

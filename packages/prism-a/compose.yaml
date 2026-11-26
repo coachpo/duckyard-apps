@@ -1,0 +1,114 @@
+configs:
+  postgres-ready:
+    content: |
+      set -eu
+      exec pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+  prism-start:
+    content: |
+      set -euo pipefail
+
+      uri_component() {
+        local LC_ALL=C encoded= byte escape index
+        for ((index = 0; index < ${#1}; index++)); do
+          byte=${1:index:1}
+          case "$byte" in
+            [A-Za-z0-9.~_-]) encoded+=$byte ;;
+            *) printf -v escape '%%%02X' "'$byte"; encoded+=$escape ;;
+          esac
+        done
+        printf '%s' "$encoded"
+      }
+
+      if [[ ! -e "$PRISM_CONFIG_PATH" ]]; then
+        (
+          umask 077
+          seed_dir=$(mktemp -d "${PRISM_CONFIG_PATH%/*}/.prism-seed.XXXXXX")
+          trap 'rm -f -- "$seed_dir/config.json" "$seed_dir/config.ready"; rmdir -- "$seed_dir"' EXIT
+          export DATABASE_URL="postgres://$(uri_component "$POSTGRES_USER")@postgres:5432/$(uri_component "$POSTGRES_DB")?sslmode=disable"
+          PRISM_CONFIG_PATH="$seed_dir/config.json" PRISM_PRINT_EFFECTIVE_STARTUP_SETTINGS=1 prism-backend >/dev/null
+
+          # Prism seeds development keys. Publish an instance config with fresh keys.
+          runtime_key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+          jwt_key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+          sed -e "s/\"prism-dev-runtime-secret-change-me\"/\"$runtime_key\"/" \
+              -e "s/\"prism-dev-jwt-secret-change-me\"/\"$jwt_key\"/" \
+              -e "s|http://localhost:5173|http://localhost:$PRISM_PUBLIC_PORT|" \
+              -e "s|http://127\.0\.0\.1:5173|http://127.0.0.1:$PRISM_PUBLIC_PORT|" \
+              "$seed_dir/config.json" >"$seed_dir/config.ready"
+          mv -- "$seed_dir/config.ready" "$PRISM_CONFIG_PATH"
+        )
+      fi
+
+      # Keep the browser's authority, including a published port, for Prism's
+      # same-origin write guard. Preserve the stock Host fallback for HTTP/1.0.
+      envsubst() {
+        command envsubst "$@" | awk '
+          /^http \{$/ {
+            print
+            print "    map $http_host $prism_request_authority {"
+            print "        default $http_host;"
+            print "        \"\" $host;"
+            print "    }"
+            next
+          }
+          {
+            sub(/proxy_set_header Host \$host;/, "proxy_set_header Host $prism_request_authority;")
+            print
+          }
+        '
+      }
+      export -f envsubst
+      exec prism-entrypoint
+services:
+  prepare-config:
+    image: alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+    x-duckyard-init: true
+    command: [sh, -ec, 'chmod 0700 /app/config && chown 1000:1000 /app/config']
+    volumes:
+      - '${HOMELAB_STORAGE_CONFIG}:/app/config'
+  postgres:
+    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    restart: unless-stopped
+    command: [postgres, -c, timezone=UTC]
+    environment:
+      POSTGRES_USER: '${POSTGRES_USER}'
+      POSTGRES_DB: '${POSTGRES_DB}'
+      POSTGRES_PASSWORD: '${POSTGRES_PASSWORD}'
+    configs:
+      - source: postgres-ready
+        target: /run/duckyard/postgres-ready.sh
+    volumes:
+      - '${HOMELAB_STORAGE_POSTGRES}:/var/lib/postgresql/data'
+    healthcheck:
+      test: [CMD, /bin/sh, /run/duckyard/postgres-ready.sh]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  prism:
+    image: ghcr.io/coachpo/prism:v1.1.21@sha256:5a33dc570a0aad6b5b8711b5bf83fdd29de15159c3f2762c9be01a0114c7c6c8
+    restart: unless-stopped
+    entrypoint: [/bin/bash, /run/duckyard/prism-start.sh]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      prepare-config:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: '${POSTGRES_USER}'
+      POSTGRES_DB: '${POSTGRES_DB}'
+      PGPASSWORD: '${POSTGRES_PASSWORD}'
+      PRISM_CONFIG_PATH: /app/config/config.json
+      PRISM_PUBLIC_PORT: '${PRISM_PORT}'
+    configs:
+      - source: prism-start
+        target: /run/duckyard/prism-start.sh
+    ports:
+      - '${BIND_ADDRESS}:${PRISM_PORT}:8080'
+    volumes:
+      - '${HOMELAB_STORAGE_CONFIG}:/app/config'
+    healthcheck:
+      test: [CMD, curl, -fsS, 'http://127.0.0.1:8080/health']
+      interval: 10s
+      timeout: 3s
+      start_period: 15s
+      retries: 5

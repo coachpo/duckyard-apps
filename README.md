@@ -2,8 +2,30 @@
 
 Git Marketplace for Duckyard. The root `marketplace.yaml` lists the supported App Package directories.
 
-In Duckyard Web, open **Catalog → Marketplaces → Add Marketplace** and enter this repository's Git URL. For a local repository visible to the Server, use an absolute `file:///` URL. Return to **Catalog**, select Bark, and choose a Host to install it.
+In Duckyard Web, open **Catalog → Marketplaces → Add Marketplace** and enter this repository's Git URL. For a local repository visible to the Server, use an absolute `file:///` URL. Commit package changes to that local repository, then sync the source to load them. Return to **Catalog**, select a package, and choose a Host to install it.
 
 ## Bark
 
 The package pins the upstream v2.3.9 multi-platform image digest. Bark listens on container port 8080, stores its database under `/data`, and responds to HTTP GET `/ping`. The published port defaults to 8080 and binds to the Host loopback interface. [Bark deployment documentation](https://github.com/Finb/Bark/blob/master/docs/en-us/deploy.md) · [Bark v2.3.9 release](https://github.com/Finb/bark-server/releases/tag/v2.3.9)
+
+## CPA and CPA B
+
+Both packages pin CLIProxyAPI v8.1.4. CPA publishes port 8317 by default and CPA B publishes port 8318. Both forward to container port 8317. Set `BIND_ADDRESS` to `127.0.0.1` for loopback-only access. The default timezone is `Europe/Helsinki`.
+
+Paste each instance's complete `config.yaml` in the **CLIProxyAPI config.yaml** secret field. Keep the container listen port at 8317 and use `/root/.cli-proxy-api` for the provider auth directory. The package stores the config and provider auth in separate managed directories per instance. Edits made through CLIProxyAPI persist across restarts. Submitting a different config secret replaces the stored config file on container start. [CLIProxyAPI configuration template](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.4/config.example.yaml)
+
+## Docker Registry
+
+The package pins Registry 3.1.2 and uses the Curse registry settings for storage, manifest deletion, and response headers. The published port defaults to 5000 and data persists in `/var/lib/registry`. Set `BIND_ADDRESS` to `127.0.0.1` to restrict access to the Host loopback.
+
+## Prism A and Prism B
+
+Both packages pin Prism 1.1.21. Set an independent PostgreSQL password for each instance. The database name, user, and password are fixed at install. An initialization task prepares the persistent config directory for UID/GID 1000. Prism generates its configuration and keys on first start and runs its database migrations after PostgreSQL is ready.
+
+Prism A publishes HTTP on 8087. Prism B publishes HTTP on 8088 and PostgreSQL on 8432. The app and database ports are configurable where published. Set `BIND_ADDRESS` to `127.0.0.1` for Host loopback access.
+
+## SignalDeck
+
+The package pins SignalDeck 0.3.0 and the Finance, Notes, and Digital Oracle plugin images independently. The app publishes HTTP on Host loopback port 8089 by default. PostgreSQL, Temporal, and plugin endpoints are internal to the instance.
+
+Supply six independent 32-byte hexadecimal values for the PostgreSQL bootstrap, Core, Finance, Notes and Temporal database passwords, and the platform encryption key. Keep those secrets with the instance's data. Duckyard waits for the database, schema and namespace tasks, and plugin initialization. To retry an interrupted or failed install, use **Start** on the same instance after addressing its operation diagnostic.

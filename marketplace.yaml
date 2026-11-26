@@ -1,3 +1,9 @@
 name: Duckyard Apps
 packages:
   - packages/bark
+  - packages/cpa
+  - packages/cpa-b
+  - packages/prism-a
+  - packages/prism-b
+  - packages/registry
+  - packages/signaldeck

@@ -1,0 +1,56 @@
+apiVersion: homelab.dev/v1
+kind: App
+metadata:
+  id: prism-a
+  name: Prism A
+  version: 1.1.21
+  description: A model routing gateway with an isolated PostgreSQL database.
+  category: Developer tools
+spec:
+  runtime:
+    type: docker-compose
+    file: compose.yaml
+  config:
+    - key: PRISM_PORT
+      label: Published gateway port
+      type: integer
+      default: 8087
+      required: true
+    - key: BIND_ADDRESS
+      label: Listen address
+      type: enum
+      default: 0.0.0.0
+      options: [127.0.0.1, 0.0.0.0]
+      required: true
+    - key: POSTGRES_USER
+      label: PostgreSQL user
+      type: string
+      default: prism
+      required: true
+      immutable: true
+    - key: POSTGRES_DB
+      label: PostgreSQL database
+      type: string
+      default: prism_v1
+      required: true
+      immutable: true
+    - key: POSTGRES_PASSWORD
+      label: PostgreSQL password
+      type: secret
+      required: true
+      immutable: true
+  storage:
+    - id: config
+      type: directory
+      mountPath: /app/config
+      backup: true
+    - id: postgres
+      type: directory
+      mountPath: /var/lib/postgresql/data
+      backup: true
+  health:
+    type: http
+    service: prism
+    path: /health
+    intervalSeconds: 10
+    timeoutSeconds: 3

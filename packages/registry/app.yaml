@@ -1,0 +1,34 @@
+apiVersion: homelab.dev/v1
+kind: App
+metadata:
+  id: registry
+  name: Docker Registry
+  version: 3.1.2
+  description: Local image registry with manifest deletion enabled.
+  category: Infrastructure
+spec:
+  runtime:
+    type: docker-compose
+    file: compose.yaml
+  config:
+    - key: REGISTRY_PORT
+      label: Published HTTP port
+      type: integer
+      default: 5000
+      required: true
+    - key: BIND_ADDRESS
+      label: Listen address
+      type: enum
+      default: 0.0.0.0
+      options: [127.0.0.1, 0.0.0.0]
+      required: true
+  storage:
+    - id: data
+      type: directory
+      mountPath: /var/lib/registry
+  health:
+    type: http
+    service: registry
+    path: /v2/
+    intervalSeconds: 10
+    timeoutSeconds: 3

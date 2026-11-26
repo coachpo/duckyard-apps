@@ -1,0 +1,30 @@
+services:
+  cpa:
+    image: eceasy/cli-proxy-api:v8.1.4@sha256:32fb7dfc272bf63daee4dcaaa679095aad431ceed31416f98ea55f3d1d7db77a
+    restart: unless-stopped
+    environment:
+      TZ: '${CPA_TZ}'
+      CPA_CONFIG_YAML: '${CPA_CONFIG_YAML}'
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        cd /CLIProxyAPI/config
+        awk 'BEGIN { printf "%s", ENVIRON["CPA_CONFIG_YAML"] }' > config.yaml.next
+        sha256sum config.yaml.next > .duckyard-config.sha256.next
+        # Keep changes made by CLIProxyAPI when the submitted config is unchanged.
+        if test -f config.yaml && cmp -s .duckyard-config.sha256.next .duckyard-config.sha256; then
+          rm config.yaml.next .duckyard-config.sha256.next
+        else
+          mv config.yaml.next config.yaml
+          mv .duckyard-config.sha256.next .duckyard-config.sha256
+        fi
+        unset CPA_CONFIG_YAML
+        cd /CLIProxyAPI
+        exec ./CLIProxyAPI -config /CLIProxyAPI/config/config.yaml
+    ports:
+      - '${BIND_ADDRESS}:${CPA_PORT}:8317'
+    volumes:
+      - '${HOMELAB_STORAGE_CONFIG}:/CLIProxyAPI/config'
+      - '${HOMELAB_STORAGE_AUTH}:/root/.cli-proxy-api'

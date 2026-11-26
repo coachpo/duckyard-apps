@@ -1,0 +1,92 @@
+apiVersion: homelab.dev/v1
+kind: App
+metadata:
+  id: signaldeck
+  name: SignalDeck
+  version: 0.3.0
+  description: Workflow orchestration with a persistent Temporal backend and built-in plugin services.
+  category: Developer tools
+spec:
+  runtime:
+    type: docker-compose
+    file: compose.yaml
+  config:
+    - key: HOST_PORT
+      label: Published HTTP port
+      type: integer
+      default: 8089
+      required: true
+    - key: BIND_ADDRESS
+      label: Listen address
+      type: enum
+      default: 127.0.0.1
+      options: [127.0.0.1, 0.0.0.0]
+      required: true
+    - key: POSTGRES_PASSWORD
+      label: PostgreSQL bootstrap password
+      type: secret
+      required: true
+      immutable: true
+    - key: CORE_DB_PASSWORD
+      label: Core database password
+      type: secret
+      required: true
+      immutable: true
+    - key: FINANCE_DB_PASSWORD
+      label: Finance database password
+      type: secret
+      required: true
+      immutable: true
+    - key: NOTES_DB_PASSWORD
+      label: Notes database password
+      type: secret
+      required: true
+      immutable: true
+    - key: TEMPORAL_DB_PASSWORD
+      label: Temporal database password
+      type: secret
+      required: true
+      immutable: true
+    - key: AGENT_PLATFORM_ENCRYPTION_KEY
+      label: Core encryption key (32 bytes as hex)
+      type: secret
+      required: true
+      immutable: true
+    - key: CORS_ALLOWED_ORIGINS
+      label: Additional allowed origins
+      type: string
+    - key: FRED_API_KEY
+      label: Digital Oracle FRED API key
+      type: secret
+    - key: EDGAR_CONTACT_EMAIL
+      label: Digital Oracle EDGAR contact email
+      type: string
+  storage:
+    - id: postgres-data
+      type: directory
+      mountPath: /var/lib/postgresql/data
+      backup: true
+    - id: plugin-mounts
+      type: directory
+      mountPath: /etc/signaldeck/plugins
+      backup: true
+    - id: artifacts
+      type: directory
+      mountPath: /data/artifacts
+      backup: true
+    - id: core-artifacts
+      type: directory
+      mountPath: /data/core
+      backup: true
+    - id: core-environments
+      type: directory
+      mountPath: /data/core-environments
+    - id: uv-cache
+      type: directory
+      mountPath: /data/uv-cache
+  health:
+    type: http
+    service: app
+    path: /ready
+    intervalSeconds: 5
+    timeoutSeconds: 3

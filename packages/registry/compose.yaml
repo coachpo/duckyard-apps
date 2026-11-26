@@ -1,0 +1,51 @@
+services:
+  registry:
+    image: registry:3.1.2@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
+    restart: unless-stopped
+    environment:
+      REGISTRY_STORAGE_DELETE_ENABLED: 'true'
+    command:
+      - sh
+      - -ec
+      - |
+        cat > /tmp/registry-config.yml <<'YAML'
+        version: 0.1
+        log:
+          level: warn
+          fields:
+            service: local-cache-registry
+            environment: local-cache
+        storage:
+          filesystem:
+            rootdirectory: /var/lib/registry
+            maxthreads: 100
+          cache:
+            blobdescriptor: inmemory
+          delete:
+            enabled: true
+          maintenance:
+            uploadpurging:
+              enabled: true
+              age: 168h
+              interval: 24h
+              dryrun: false
+        http:
+          addr: :5000
+          relativeurls: false
+          draintimeout: 60s
+          headers:
+            X-Content-Type-Options: [nosniff]
+            Access-Control-Allow-Origin: ['*']
+            Access-Control-Allow-Methods: ['HEAD', 'GET', 'OPTIONS', 'DELETE', 'POST', 'PUT', 'PATCH']
+            Access-Control-Allow-Headers: ['Authorization', 'Accept', 'Cache-Control', 'X-Requested-With', 'Content-Type']
+        health:
+          storagedriver:
+            enabled: true
+            interval: 10s
+            threshold: 3
+        YAML
+        exec registry serve /tmp/registry-config.yml
+    ports:
+      - '${BIND_ADDRESS}:${REGISTRY_PORT}:5000'
+    volumes:
+      - '${HOMELAB_STORAGE_DATA}:/var/lib/registry'
