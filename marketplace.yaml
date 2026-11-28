@@ -1,6 +1,7 @@
 name: Duckyard Apps
 packages:
   - packages/bark
+  - packages/cloudex
   - packages/cpa
   - packages/cpa-b
   - packages/prism-a

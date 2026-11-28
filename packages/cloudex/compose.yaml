@@ -1,0 +1,39 @@
+# Control plane only. Workspace hosts join through SSH direct or a remote
+# Host Agent; this package never mounts the local Docker socket.
+services:
+  api:
+    image: ghcr.io/coachpo/cloudex-api:0.0.1@sha256:ab3dc8443973ee29b9f46ac905df7a3f5426ed3a1a5801e82f9d56b3cda5ca74
+    restart: unless-stopped
+    environment:
+      CLOUDEX_ADDR: 0.0.0.0:8080
+      CLOUDEX_WEB_URL: http://web:3000
+      CLOUDEX_ORIGIN: '${CLOUDEX_ORIGIN}'
+      CLOUDEX_MASTER_KEY: '${CLOUDEX_MASTER_KEY}'
+      CLOUDEX_DB_PATH: /data/cloud.sqlite
+      CLOUDEX_GATEWAY_ORIGIN: '${CLOUDEX_GATEWAY_ORIGIN}'
+      CLOUDEX_GATEWAY_ADDR: 0.0.0.0:2222
+      CLOUDEX_SSH_PORT: '${SSH_PORT}'
+      CLOUDEX_SSH_NETWORK: cloudex-workspaces
+      CLOUDEX_AGENT_LISTEN: 0.0.0.0:9443
+      CLOUDEX_AGENT_BOOTSTRAP_SOCKET: /data/agent-enroll.sock
+      CLOUDEX_OAUTH_CALLBACK_BIND: 0.0.0.0
+      CLOUDEX_OAUTH_CALLBACK_PORT: '${OAUTH_CALLBACK_PORT}'
+    volumes:
+      - '${HOMELAB_STORAGE_DATA}:/data'
+    ports:
+      - '${HTTP_BIND_ADDRESS}:${HTTP_PORT}:8080'
+      - '${SSH_BIND_ADDRESS}:${SSH_PORT}:2222'
+      - '${AGENT_BIND_ADDRESS}:${AGENT_PORT}:9443'
+      - '127.0.0.1:${OAUTH_CALLBACK_PORT}:${OAUTH_CALLBACK_PORT}'
+    depends_on:
+      - web
+    healthcheck:
+      test: ["CMD", "curl", "--noproxy", "*", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+
+  web:
+    image: ghcr.io/coachpo/cloudex-web:0.0.1@sha256:2333a1be7477adc562f185fab293e933dcb3dae44f85145a8df878f8633c31d0
+    restart: unless-stopped

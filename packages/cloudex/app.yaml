@@ -1,0 +1,76 @@
+apiVersion: homelab.dev/v1
+kind: App
+metadata:
+  id: cloudex
+  name: Cloudex
+  version: 0.0.1
+  description: Control plane for self-hosted AI coding workspaces on SSH-connected Docker hosts.
+  category: Developer tools
+spec:
+  runtime:
+    type: docker-compose
+    file: compose.yaml
+  config:
+    - key: HTTP_PORT
+      label: Published console port
+      type: integer
+      default: 3000
+      required: true
+    - key: HTTP_BIND_ADDRESS
+      label: Console listen address
+      type: enum
+      default: 127.0.0.1
+      options: [127.0.0.1, 0.0.0.0]
+      required: true
+    - key: CLOUDEX_ORIGIN
+      label: Console origin as opened in the browser
+      type: string
+      default: http://localhost:3000
+      required: true
+    - key: CLOUDEX_MASTER_KEY
+      label: Master key (32 bytes as hex)
+      type: secret
+      required: true
+      immutable: true
+    - key: CLOUDEX_GATEWAY_ORIGIN
+      label: Codex gateway HTTPS origin
+      type: string
+    - key: SSH_PORT
+      label: Published SSH Gateway port
+      type: integer
+      default: 2222
+      required: true
+    - key: SSH_BIND_ADDRESS
+      label: SSH Gateway listen address
+      type: enum
+      default: 127.0.0.1
+      options: [127.0.0.1, 0.0.0.0]
+      required: true
+    - key: AGENT_PORT
+      label: Published Host Agent port
+      type: integer
+      default: 9443
+      required: true
+    - key: AGENT_BIND_ADDRESS
+      label: Host Agent listen address
+      type: enum
+      default: 127.0.0.1
+      options: [127.0.0.1, 0.0.0.0]
+      required: true
+    - key: OAUTH_CALLBACK_PORT
+      label: OAuth callback port (1455 or 1457)
+      type: integer
+      default: 1455
+      required: true
+  storage:
+    - id: data
+      type: directory
+      mountPath: /data
+      backup: true
+  health:
+    type: http
+    service: api
+    port: 8080
+    path: /healthz
+    intervalSeconds: 15
+    timeoutSeconds: 3
