@@ -3,7 +3,7 @@ kind: App
 metadata:
   id: cpa-b
   name: CPA B
-  version: 8.1.4
+  version: 8.0.54
   description: Multi-provider CLI and API proxy with persistent provider auth.
   category: Developer tools
 spec:

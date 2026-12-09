@@ -16,9 +16,9 @@ Generate the master key once with `openssl rand -hex 32` and keep it with the in
 
 ## CPA and CPA B
 
-Both packages pin CLIProxyAPI v8.1.4. CPA publishes port 8317 by default and CPA B publishes port 8318. Both forward to container port 8317. Set `BIND_ADDRESS` to `127.0.0.1` for loopback-only access. The default timezone is `Europe/Helsinki`.
+Both packages pin CLIProxyAPI v8.0.54. CPA publishes port 8317 by default and CPA B publishes port 8318. Both forward to container port 8317. Set `BIND_ADDRESS` to `127.0.0.1` for loopback-only access. The default timezone is `Europe/Helsinki`.
 
-Paste each instance's complete `config.yaml` in the **CLIProxyAPI config.yaml** secret field. Keep the container listen port at 8317 and use `/root/.cli-proxy-api` for the provider auth directory. The package stores the config and provider auth in separate managed directories per instance. Edits made through CLIProxyAPI persist across restarts. Submitting a different config secret replaces the stored config file on container start. [CLIProxyAPI configuration template](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.4/config.example.yaml)
+Paste each instance's complete `config.yaml` in the **CLIProxyAPI config.yaml** secret field. Keep the container listen port at 8317 and use `/root/.cli-proxy-api` for the provider auth directory. The package stores the config and provider auth in separate managed directories per instance. Edits made through CLIProxyAPI persist across restarts. Submitting a different config secret replaces the stored config file on container start. [CLIProxyAPI configuration template](https://github.com/router-for-me/CLIProxyAPI/blob/v8.0.54/config.example.yaml)
 
 ## Docker Registry
 
@@ -26,7 +26,7 @@ The package pins Registry 3.1.2 and uses the Curse registry settings for storage
 
 ## Prism A and Prism B
 
-Both packages pin Prism 1.1.21. Set an independent PostgreSQL password for each instance. The database name, user, and password are fixed at install. An initialization task prepares the persistent config directory for UID/GID 1000. Prism generates its configuration and keys on first start and runs its database migrations after PostgreSQL is ready.
+Both packages pin Prism 1.1.21 and PostgreSQL 16.15 Alpine. Set an independent PostgreSQL password for each instance. The database name, user, and password are fixed at install. An initialization task prepares the persistent config directory for UID/GID 1000. Prism generates its configuration and keys on first start and runs its database migrations after PostgreSQL is ready.
 
 Prism A publishes HTTP on 8087. Prism B publishes HTTP on 8088 and PostgreSQL on 8432. The app and database ports are configurable where published. Set `BIND_ADDRESS` to `127.0.0.1` for Host loopback access.
 
