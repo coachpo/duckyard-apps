@@ -3,7 +3,7 @@ kind: App
 metadata:
   id: cloudex
   name: Cloudex
-  version: 0.0.1
+  version: 0.0.4
   description: Control plane for self-hosted AI coding workspaces on SSH-connected Docker hosts.
   category: Developer tools
 spec:

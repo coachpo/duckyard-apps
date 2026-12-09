@@ -2,7 +2,7 @@
 # Host Agent; this package never mounts the local Docker socket.
 services:
   api:
-    image: ghcr.io/coachpo/cloudex-api:0.0.1@sha256:ab3dc8443973ee29b9f46ac905df7a3f5426ed3a1a5801e82f9d56b3cda5ca74
+    image: ghcr.io/coachpo/cloudex-api:0.0.4@sha256:aea25ca0c841a4e31c24872ff5b7c2e8a259ec84b46aca7ab11af13affbe7ac7
     restart: unless-stopped
     environment:
       CLOUDEX_ADDR: 0.0.0.0:8080
@@ -35,5 +35,5 @@ services:
       retries: 3
 
   web:
-    image: ghcr.io/coachpo/cloudex-web:0.0.1@sha256:2333a1be7477adc562f185fab293e933dcb3dae44f85145a8df878f8633c31d0
+    image: ghcr.io/coachpo/cloudex-web:0.0.4@sha256:940ac0c1abe2ff4dea3915c8ac7d30249f63350552972e590f563ca27f99f5b3
     restart: unless-stopped
