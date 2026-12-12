@@ -10,6 +10,10 @@ spec:
   runtime:
     type: docker-compose
     file: compose.yaml
+  health:
+    type: http
+    service: cpa
+    path: /healthz
   config:
     - key: CPA_PORT
       label: Published API port
