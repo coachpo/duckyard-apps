@@ -1,4 +1,3 @@
-# The role images and plugin identities follow curse/signaldeck.
 services:
   db:
     image: postgres:16.15-alpine@sha256:44c4ee9810eff91f7eab4d822642e01115b1a9eccce4bcbdde7604752d68eac6
